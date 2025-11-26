@@ -46,7 +46,8 @@
     "@uppy/provider-views": "workspace:^",
     "@uppy/tus": "workspace:^",
     "@uppy/utils": "workspace:^",
-    "component-emitter": "^2.0.0"
+    "component-emitter": "^2.0.0",
+    "transloadit": "^4.0.7"
   },
   "peerDependencies": {
     "@uppy/core": "workspace:^"
