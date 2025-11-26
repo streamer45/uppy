@@ -9,108 +9,31 @@ import type {
 import { BasePlugin } from '@uppy/core'
 import Tus, { type TusDetailedError, type TusOpts } from '@uppy/tus'
 import { ErrorWithCause, hasProperty, RateLimitedQueue } from '@uppy/utils'
+import type { AssemblyStatus, CreateAssemblyParams } from 'transloadit'
 import packageJson from '../package.json' with { type: 'json' }
 import Assembly from './Assembly.js'
 import AssemblyWatcher from './AssemblyWatcher.js'
 import Client, { type AssemblyError } from './Client.js'
 import locale from './locale.js'
 
-export interface AssemblyFile {
-  id: string
-  name: string
-  basename: string
-  ext: string
-  size: number
-  mime: string
-  type: string
-  field: string
-  md5hash: string
-  is_tus_file: boolean
-  original_md5hash: string
-  original_id: string
-  original_name: string
-  original_basename: string
-  original_path: string
-  url: string
-  ssl_url: string
-  tus_upload_url: string
-  meta: Record<string, any>
-}
+type AssemblyUploads = NonNullable<AssemblyStatus['uploads']>
+type AssemblyResults = NonNullable<AssemblyStatus['results']>
 
-export interface AssemblyResult extends AssemblyFile {
-  cost: number
-  execTime: number
-  queue: string
-  queueTime: number
-  localId: string | null
-  user_meta?: Record<string, string>
-}
-
-export interface AssemblyResponse {
-  ok: string
-  message?: string
+export type AssemblyFile = AssemblyUploads[number]
+type AssemblyResultBase = AssemblyResults[string][number]
+export type AssemblyResult = AssemblyResultBase & { localId?: string | null }
+export type AssemblyResponse = AssemblyStatus & {
+  uploads: AssemblyUploads
+  results: AssemblyResults
   assembly_id: string
-  parent_id?: string
-  account_id: string
-  template_id?: string
-  instance: string
-  assembly_url: string
   assembly_ssl_url: string
-  uppyserver_url: string
+  assembly_url: string
   companion_url: string
   websocket_url: string
   tus_url: string
-  bytes_received: number
-  bytes_expected: number
-  upload_duration: number
-  client_agent?: string
-  client_ip?: string
-  client_referer?: string
-  transloadit_client: string
-  start_date: string
-  upload_meta_data_extracted: boolean
-  warnings: any[]
-  is_infinite: boolean
-  has_dupe_jobs: boolean
-  execution_start: string
-  execution_duration: number
-  execution_progress?: number
-  queue_duration: number
-  jobs_queue_duration: number
-  notify_start?: any
-  notify_url?: string
-  notify_status?: any
-  notify_response_code?: any
-  notify_duration?: any
-  last_job_completed?: string
-  fields: Record<string, any>
-  running_jobs: any[]
-  bytes_usage: number
-  executing_jobs: any[]
-  started_jobs: string[]
-  parent_assembly_status: any
-  params: string
-  template?: any
-  merged_params: string
-  uploads: AssemblyFile[]
-  results: Record<string, AssemblyResult[]>
-  build_id: string
-  error?: string
-  stderr?: string
-  stdout?: string
-  reason?: string
 }
 
-export interface AssemblyParameters {
-  auth: {
-    key: string
-    expires?: string
-  }
-  template_id?: string
-  steps?: { [step: string]: Record<string, unknown> }
-  fields?: { [name: string]: number | string }
-  notify_url?: string
-}
+export type AssemblyParameters = CreateAssemblyParams
 
 export interface AssemblyOptions {
   params?: AssemblyParameters | null
@@ -120,6 +43,15 @@ export interface AssemblyOptions {
 
 export type OptionsWithRestructuredFields = Omit<AssemblyOptions, 'fields'> & {
   fields: Record<string, string | number>
+}
+
+const getFirstOriginalId = (
+  originalId: AssemblyResult['original_id'],
+): string | undefined => {
+  if (Array.isArray(originalId)) {
+    return originalId[0]
+  }
+  return originalId ?? undefined
 }
 
 export interface TransloaditOptions<_M extends Meta, _B extends Body>
@@ -163,7 +95,7 @@ type TransloaditState = {
   results: Array<{
     result: AssemblyResult
     stepName: string
-    id: string
+    id: string | undefined
     assembly: string
   }>
 }
@@ -582,7 +514,8 @@ export default class Transloadit<
 
   #onResult(assemblyId: string, stepName: string, result: AssemblyResult) {
     const state = this.getPluginState()
-    const file = state.files[result.original_id]
+    const originalId = getFirstOriginalId(result.original_id)
+    const file = originalId ? state.files[originalId] : undefined
     // The `file` may not exist if an import robot was used instead of a file upload.
     result.localId = file ? file.id : null
 
@@ -662,7 +595,7 @@ export default class Transloadit<
       const results: {
         result: AssemblyResult
         stepName: string
-        id: string
+        id: string | undefined
         assembly: string
       }[] = []
       const { assembly_id: id } = previousAssembly
@@ -679,7 +612,8 @@ export default class Transloadit<
       const state = this.getPluginState()
       Object.keys(previousAssembly.results).forEach((stepName) => {
         for (const result of previousAssembly.results[stepName]) {
-          const file = state.files[result.original_id]
+          const originalId = getFirstOriginalId(result.original_id)
+          const file = originalId ? state.files[originalId] : undefined
           result.localId = file ? file.id : null
           results.push({
             id: result.id,

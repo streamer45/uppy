@@ -24,8 +24,10 @@ const statusOrder = [ASSEMBLY_UPLOADING, ASSEMBLY_EXECUTING, ASSEMBLY_COMPLETED]
  * …so that we can emit the 'executing' event even if the execution step was so
  * fast that we missed it.
  */
-function isStatus(status: string, test: string) {
-  return statusOrder.indexOf(status) >= statusOrder.indexOf(test)
+function isStatus(status: string | undefined, test: string) {
+  return (
+    status != null && statusOrder.indexOf(status) >= statusOrder.indexOf(test)
+  )
 }
 
 class TransloaditAssembly extends Emitter {
@@ -70,8 +72,11 @@ class TransloaditAssembly extends Emitter {
   }
 
   #connectServerSentEvents() {
+    const websocketUrl = this.status.websocket_url
+    if (!websocketUrl) return
+
     this.#sse = new EventSource(
-      `${this.status.websocket_url}?assembly=${this.status.assembly_id}`,
+      `${websocketUrl}?assembly=${this.status.assembly_id}`,
     )
 
     this.#sse.addEventListener('open', () => {
@@ -182,7 +187,7 @@ class TransloaditAssembly extends Emitter {
         return
       }
 
-      const status = await response.json()
+      const status = (await response.json()) as AssemblyResponse
 
       // Avoid updating if we closed during this request's lifetime.
       if (this.closed) return
@@ -216,8 +221,8 @@ class TransloaditAssembly extends Emitter {
    * to `next`.
    */
   #diffStatus(prev: AssemblyResponse, next: AssemblyResponse) {
-    const prevStatus = prev.ok
-    const nextStatus = next.ok
+    const prevStatus = typeof prev.ok === 'string' ? prev.ok : undefined
+    const nextStatus = typeof next.ok === 'string' ? next.ok : undefined
 
     if (next.error && !prev.error) {
       return this.#onError(next)
